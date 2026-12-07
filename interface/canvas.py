@@ -1,6 +1,8 @@
 # The canvas is the abstraction for a collection of LED devices
 # It's the preprocessor and 'user-facing' part
 
+import wsdriver
+
 class Canvas:
     def __init__(self, config):
         self.config = config
@@ -12,8 +14,12 @@ class Canvas:
         # Initialize each section as an object
         for row in self.config['leds']['sections_y']:
             for column in row['sections_x']:
-                sections.append(Section(column['pin'], column['section_width'], column['section_height'], column['brightness'], column['pixel_order'], column['layout_fix'], column['layout_reverse'], column['layout_rotate']))
+                sections.append(Section(column['device'], column['section_width'], column['section_height'], column['brightness'], column['pixel_order'], column['layout_fix'], column['layout_reverse'], column['layout_rotate'], column.get('chip', 'ws2815'), column.get('timing')))
         return sections
+
+    def close(self):
+        for section in self.sections:
+            section.close()
 
     def update(self, byte_array):
         total_width_in_bytes = self.config['totals']['canvas_width'] * self.bytes_per_pixel
@@ -51,13 +57,13 @@ class Canvas:
             row_y_offset += max_row_height
 
 
-# Each Section represents one physical pin (one LED strip, matrix, or other arrangement)
+# Each Section represents one SPI device (one LED strip, matrix, or other arrangement)
 # and the logic to send processed data to it
 
 class Section:
 
-    def __init__(self, pin, section_width, section_height, brightness=1.0, pixel_order='GRB', layout_fix=True, layout_reverse=False, layout_rotate=0):
-        self._handle_imports(pin)
+    def __init__(self, device, section_width, section_height, brightness=1.0, pixel_order='GRB', layout_fix=True, layout_reverse=False, layout_rotate=0, chip='ws2815', timing=None):
+        self.strip = self._open_strip(device, chip, timing)
         self.section_width = section_width
         self.section_height = section_height
         self.num_pixels = section_width * section_height
@@ -68,21 +74,23 @@ class Section:
         self.layout_reverse = layout_reverse
         self.layout_rotate = layout_rotate
     
-    def _handle_imports(self, pin):
-        # Check if the current platform is supported
+    def _open_strip(self, device, chip, timing):
+        # 'timing' may override single values of the chip preset, and may force k / spi_hz
+        timing = dict(timing or {})
+        k = timing.pop('k', 0)
+        spi_hz = timing.pop('spi_hz', 0)
         try:
-            self.board = __import__('board')
-            self.neopixel_write = __import__('neopixel_write')
-            self.digitalio = __import__('digitalio')
-            self.pin = self._init_pin(pin)
-        except:
-            self.supported = False
-            print("WARNING: The UDP interface requires a Raspberry Pi or similar device with GPIO pins. Development/Preview mode only (no board/no neopixel).")
+            strip = wsdriver.Strip(device, chip=chip, k=k, spi_hz=spi_hz, **timing)
+        except wsdriver.DriverError as e:
+            print("WARNING: LED driver not available: {} Development/Preview mode only (no LED output).".format(e))
+            return None
+        print("INFO: {} on {}: t0h {t0h_ns} ns, t1h {t1h_ns} ns, period {period_ns} ns ({k} SPI bits per LED bit at {spi_hz} Hz)".format(chip, device, **strip.actual))
+        return strip
 
-    def _init_pin(self, pin):
-        dpin = self.digitalio.DigitalInOut(getattr(self.board, pin))
-        dpin.direction = self.digitalio.Direction.OUTPUT
-        return dpin
+    def close(self):
+        if self.strip:
+            self.strip.close()
+            self.strip = None
 
     def rotate_bytearray(self, input_bytearray, degrees):
 
@@ -119,7 +127,7 @@ class Section:
         return rotated_bytearray
         
     def write(self, data):
-        if self.pin:
+        if self.strip:
             # Check if the input bytearray length is valid
             if len(data) != self.num_pixels * self.bytes_per_pixel:
                 raise ValueError("Input bytearray/section size mismatch.")
@@ -166,6 +174,6 @@ class Section:
  
             # Send the data to the LED matrix
             try:
-                self.neopixel_write.neopixel_write(self.pin, frame)
-            except Exception as e:
+                self.strip.write(frame)
+            except wsdriver.DriverError as e:
                 print("ERROR: Failed to write to LED matrix. {}".format(e))

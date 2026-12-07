@@ -11,6 +11,19 @@
 #  |  r2c2  |  off |r2c2| off
 #  +--------+      +----+
 
+# Every section needs its own SPI bus. A Raspberry Pi 4 has /dev/spidev0.0 (MOSI = GPIO10) by default;
+# further buses can be enabled in config.txt, e.g. dtoverlay=spi3-1cs (GPIO2), spi4-1cs (GPIO6), spi5-1cs (GPIO14).
+#
+# 'chip' selects the timing preset. Single values can be overridden per section, all of them are optional:
+#
+#          timing:
+#            t0h_ns: 300           # high time of a 0 bit
+#            t1h_ns: 900           # high time of a 1 bit
+#            period_ns: 1250       # length of one bit
+#            reset_us: 300         # low time that latches the frame
+#            k: 4                  # force the number of SPI bits per LED bit
+#            spi_hz: 3200000       # force the SPI clock
+
 # Collection of LED strips and/or whole matrices
 leds:
   sections_y:
@@ -18,7 +31,8 @@ leds:
       sections_x:
 
         - name: row1_col1       # First 8x4 matrix (top left)
-          pin: D18
+          device: /dev/spidev0.0  # SPI bus the strip hangs on, data wire on its MOSI pin
+          chip: ws2815            # ws2815, ws2813, ws2812b, ws2812, ws2811, ws2811-400k, sk6812
           brightness: 1           # Reduces the brightness for this section
           pixel_order: GRB 
           layout_fix: true        # true = S-Layout, false = Z-Layout, usually true due to reducing circuit length
@@ -28,7 +42,8 @@ leds:
           section_height: 4       # height of the section, number of LEDs after rotation
 
         - name: row1_col2       # Second 8x4 matrix (bottom left)
-          pin: D19
+          device: /dev/spidev3.0
+          chip: ws2815            # ws2815, ws2813, ws2812b, ws2812, ws2811, ws2811-400k, sk6812
           brightness: 1           # Reduces the brightness for this section
           pixel_order: GRB 
           layout_fix: true        # true = S-Layout, false = Z-Layout, usually true due to reducing circuit length
@@ -41,7 +56,8 @@ leds:
       sections_x:
 
         - name: row2_col1         # Third 8x4 matrix (top right)
-          pin: D20
+          device: /dev/spidev4.0
+          chip: ws2815            # ws2815, ws2813, ws2812b, ws2812, ws2811, ws2811-400k, sk6812
           brightness: 1           # Reduces the brightness for this section
           pixel_order: GRB 
           layout_fix: true        # true = S-Layout, false = Z-Layout, usually true due to reducing circuit length
@@ -51,7 +67,8 @@ leds:
           section_height: 4       # height of the section, number of LEDs after rotation
 
         - name: row2_col2         # Fourth smaller 4x4 matrix (bottom right)
-          pin: D21
+          device: /dev/spidev5.0
+          chip: ws2815            # ws2815, ws2813, ws2812b, ws2812, ws2811, ws2811-400k, sk6812
           brightness: 1           # Reduces the brightness for this section
           pixel_order: GRB 
           layout_fix: true        # true = S-Layout, false = Z-Layout, usually true due to reducing circuit length

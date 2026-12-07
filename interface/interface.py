@@ -82,8 +82,6 @@ class Interface:
                 if current_time - last_process_time >= min_interval:
                     if counter % 100 == 0:
                         print("INFO: Processed " + str(counter) + " datagrams so far.")
-                        # Recreate canvas to avoid memory leaks over long runtimes
-                        self.canvas = Canvas(self.config)
 
                     self.canvas.update(data)
                     last_process_time = current_time
